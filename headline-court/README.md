@@ -34,6 +34,25 @@ python build_case.py --fresh                           # re-extract too (costs m
 
 Then copy `out/case.generated.json` to `case.json` and review it. You may only **delete** facts or **downgrade** `contradict` to `agree`/`unique`. Never add or upgrade one.
 
+## Check against your hand-found contradictions
+
+List the contradictions you found by hand in `articles/gold.json` (outlet names as in `sources.json`, snippets copied from each article):
+
+```json
+[
+  {"label": "death toll",
+   "sides": {"Outlet A": "killed 12 residents", "Outlet B": "40 people were left dead"}}
+]
+```
+
+```
+python check_case.py              # gold check on out/case.generated.json; if case.json exists,
+                                  # also checks your edits were remove-only and the gold survived
+python check_case.py --extracted  # were the gold quotes extracted at all?
+```
+
+If a gold contradiction is missed, `--extracted` tells you where: not extracted means tune the extraction prompt; extracted but missed means tune the judge prompt. Spend at most 1 hour tuning, then switch story or ship with the real contradictions found.
+
 ## articles/sources.json
 
 One entry per outlet. The key is the outlet name and also names its text file, `articles/<outlet>.txt`. Enter `published` by hand from the article page (ISO 8601):
