@@ -61,6 +61,16 @@ python check_case.py --extracted  # were the gold quotes extracted at all?
 
 If a gold contradiction is missed, `--extracted` tells you where: not extracted means tune the extraction prompt; extracted but missed means tune the judge prompt. Spend at most 1 hour tuning, then switch story or ship with the real contradictions found.
 
+## Run the app
+
+```
+streamlit run app.py
+```
+
+Reads `case.json` only, so it works with no internet and no API key. The graph shows only the contradictions (red diamonds) by default; the sidebar adds agreements (grey) and single-outlet claims (dashed). Click a red diamond, or pick it from the **Charges** list, to see each outlet's own sentence, its publish time and a link to the article. The grey "Clerk's note" above the cards is the AI's one-line summary.
+
+To rehearse with another case file: set `HEADLINE_COURT_CASE=path/to/case.json` before `streamlit run app.py`.
+
 ## articles/sources.json
 
 One entry per outlet. The key is the outlet name and also names its text file, `articles/<outlet>.txt`. Enter `published` by hand from the article page (ISO 8601):
