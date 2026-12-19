@@ -65,7 +65,14 @@ class JudgedFact(BaseModel):
     claim_ids: list[str] = Field(description="Ids of the claims (from at least two different outlets) about this one specific point.")
     subject: str = Field(description="The entity this point is about, using a subject or object name from those claims.")
     label: str = Field(description="Short name for the point, e.g. 'death toll', 'who is blamed'.")
-    status: Literal["agree", "contradict"]
+    outlet_figures: str = Field(
+        default="",
+        description="Before deciding: what each outlet states on this point, one short clause per outlet "
+                    "with its figure or answer, e.g. 'A: 41 recovered; B: 34 recovered'."
+    )
+    status: Literal["agree", "contradict"] = Field(
+        description="contradict if the outlets' figures or answers in outlet_figures are incompatible."
+    )
     reason: str = Field(description="One sentence naming the outlets and what each reports.")
 
 
@@ -82,6 +89,11 @@ quotes that state no fact.
 
 For each claim, `quote` must be one sentence copied exactly from the article:
 same words, same order, no paraphrasing, no joining of sentences.
+
+Each claim states ONE fact with at most one figure in `number`. If a sentence gives
+several figures about different things (e.g. "23 bodies were recovered and 19 are
+still underground"), make one claim per figure, each with the same full quote.
+Do not repeat a claim.
 
 Article from {outlet}:
 ---
@@ -106,10 +118,22 @@ subjects or wording ("The flood killed 12" and "40 people died" are both the dea
 Each group must contain claims from at least two different outlets. Leave a claim out if no
 other outlet addresses its point. Put each claim in at most one group.
 
+Keep points apart:
+- Counts of different things are different points, even in one sentence: "bodies recovered"
+  and "still missing / still underground" are two points, not one.
+- Different events are different points: an accident in 1958 and a flood in 1995 are not
+  the same point as each other or as the current story, even if both give a death toll.
+- subject: the entity the point is about (e.g. the mine, the operator, the police), not an
+  organisation that is only the source of the figure.
+
 For each group set:
+- outlet_figures: first write what each outlet states on the point (its figure or answer).
 - status "contradict" if the outlets report incompatible facts (different numbers, different
   people blamed, one says it happened and another says it did not); "agree" if they are
-  compatible, even with different wording or precision ("40" vs "about 40").
+  compatible, even with different wording or precision ("40" vs "about 40"). A vague amount
+  contradicts an exact figure it rules out: "more than a dozen" vs "eight" is a contradiction.
+  Two different figures for the same count ("41 recovered" vs "34 recovered") are ALWAYS
+  "contradict", even if the publish times may explain them; say so in the reason instead.
 - reason: one sentence naming each outlet and what it reports. Use only numbers that appear
   in the quotes. If the difference is likely explained by when the articles were published
   (an earlier and a later figure), say so, e.g. "Outlet B's figure came 6 hours later".
@@ -123,9 +147,9 @@ Claims:
 
 # -------------------------------------------------------------------- stage 1
 
-def make_llm():
+def make_llm(model: str = MODEL):
     from langchain_openai import ChatOpenAI  # imported here so tests need no API key
-    return ChatOpenAI(model=MODEL, temperature=0)
+    return ChatOpenAI(model=model, temperature=0)
 
 
 def extract_claims(llm, source: Source, article: str) -> tuple[list[dict], dict]:
@@ -135,8 +159,8 @@ def extract_claims(llm, source: Source, article: str) -> tuple[list[dict], dict]
     drafts = result.claims[:MAX_CLAIMS_PER_ARTICLE]
 
     sentences = split_sentences(article)
-    stats = {"extracted": len(drafts), "dropped": 0, "re_anchored": 0, "numbers_dropped": 0}
-    claims = []
+    stats = {"extracted": len(drafts), "dropped": 0, "re_anchored": 0, "numbers_dropped": 0, "duplicates": 0}
+    claims, seen = [], set()
     for draft in drafts:
         anchored = anchor_quote(draft.quote, sentences)
         if anchored is None:
@@ -149,6 +173,13 @@ def extract_claims(llm, source: Source, article: str) -> tuple[list[dict], dict]
         if number is not None and not number_is_grounded(number, anchored, ignore=(source.outlet,)):
             number = None
             stats["numbers_dropped"] += 1
+
+        # The same sentence may carry several claims, one per figure; an exact repeat is dropped.
+        key = (anchored, number, draft.predicate.strip().casefold())
+        if key in seen:
+            stats["duplicates"] += 1
+            continue
+        seen.add(key)
 
         claims.append({
             "outlet": source.outlet,
@@ -182,7 +213,7 @@ def run_stage1(llm, sources: list[Source]) -> dict:
         print(
             f"  {source.outlet}: {stats['extracted']} extracted, {len(outlet_claims)} kept "
             f"({stats['dropped']} dropped: quote not in article, {stats['re_anchored']} re-anchored, "
-            f"{stats['numbers_dropped']} numbers removed: not in quote)"
+            f"{stats['numbers_dropped']} numbers removed: not in quote, {stats['duplicates']} duplicates)"
         )
 
     canonical = normalize_entities(llm, claims)
@@ -336,6 +367,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fresh", action="store_true", help="re-extract claims even if out/claims.json exists")
     parser.add_argument("--story", default="", help='story title shown in the app, e.g. "Coastal flood, 14 Dec"')
+    parser.add_argument("--judge-model", default=MODEL,
+                        help=f"model for the single judge call (default {MODEL}); extraction always uses {MODEL}")
     args = parser.parse_args()
 
     sources = check_inputs()
@@ -358,7 +391,9 @@ def main() -> int:
         sys.exit("Error: fewer than 2 outlets have claims left, so there is nothing to compare.")
 
     print("Judging...")
-    case = run_stage2(llm or make_llm(), claims_doc, args.story)
+    judge_llm = llm if (llm is not None and args.judge_model == MODEL) else make_llm(args.judge_model)
+    case = run_stage2(judge_llm, claims_doc, args.story)
+    case["judge_model"] = args.judge_model
     write_json(CASE_FILE, case)
     print("Wrote out/case.generated.json. Copy it to case.json, then review it (remove-only).")
     return 0
