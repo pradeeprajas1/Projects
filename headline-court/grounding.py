@@ -139,6 +139,31 @@ def numbers_in(text: str, ignore: tuple[str, ...] = ()) -> set[float]:
     return found
 
 
+def _same_number(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(1.0, abs(b))
+
+
 def number_is_grounded(number: float, text: str, ignore: tuple[str, ...] = ()) -> bool:
     """True if `number` is written somewhere in `text`."""
-    return any(abs(number - n) <= 1e-9 * max(1.0, abs(n)) for n in numbers_in(text, ignore))
+    return any(_same_number(number, n) for n in numbers_in(text, ignore))
+
+
+# Clock times and durations ("9:30 am", "6 pm", "six hours later") belong to the
+# publish times the judge is given (D7), not to the facts, so a reason may cite them.
+_TIME = re.compile(
+    r"\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)(?!\w)"
+    r"|\b\d{1,2}:\d{2}\b"
+    r"|\b(?:\d+(?:\.\d+)?|" + "|".join(_WORD_NUMBERS) + r")\s+(?:minutes?|mins?|hours?|hrs?|days?)\b",
+    re.IGNORECASE,
+)
+
+
+def reason_is_grounded(reason: str, quotes: list[str], ignore: tuple[str, ...] = ()) -> bool:
+    """D4: every number in an AI-written reason must appear in one of the quotes.
+
+    Outlet names (pass them in `ignore`), dates, years, clock times and
+    durations are not counted as cited numbers.
+    """
+    cited = numbers_in(_TIME.sub(" ", normalize_text(reason)), ignore)
+    available = set().union(*(numbers_in(q, ignore) for q in quotes)) if quotes else set()
+    return all(any(_same_number(c, a) for a in available) for c in cited)

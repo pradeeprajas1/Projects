@@ -21,14 +21,18 @@ python fetch_articles.py --force  # re-fetch and overwrite
 
 If an outlet fails (blocked, paywalled or JavaScript-only), open the article in a browser and paste its body text into `articles/<outlet>.txt`. Either way, read each file once to check it is the article.
 
-## Extract claims
+## Build the case
 
 ```
-python build_case.py          # writes out/claims.json; reuses it on later runs
-python build_case.py --fresh  # re-extract (costs API calls)
+python build_case.py --story "Coastal flood, 14 Dec"   # first run: extract + judge
+python build_case.py                                   # later runs: reuse out/claims.json, judge again
+python build_case.py --fresh                           # re-extract too (costs more API calls)
 ```
 
-For each outlet it prints how many claims were kept, how many were dropped because their quote is not in the article, how many quotes were matched to the article's own sentence, and how many numbers were removed because they are not in their quote. Every quote in `out/claims.json` is the article's own text.
+1. **Extract** (`out/claims.json`, reused unless `--fresh`). Per outlet it prints how many claims were kept, dropped because their quote is not in the article, matched to the article's own sentence, and how many numbers were removed because they are not in their quote. Every quote is the article's own text.
+2. **Judge** (`out/case.generated.json`, rewritten every run). One AI call groups claims from different outlets into facts (`agree` or `contradict`), using the publish times. Invalid groups are dropped, reasons that cite a number not in the quotes are replaced with a generic one, and every claim left over becomes a `unique` fact.
+
+Then copy `out/case.generated.json` to `case.json` and review it. You may only **delete** facts or **downgrade** `contradict` to `agree`/`unique`. Never add or upgrade one.
 
 ## articles/sources.json
 
