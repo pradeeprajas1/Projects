@@ -53,7 +53,9 @@ def anchor_quote(quote: str, sentences: list[str], threshold: float = ANCHOR_THR
     (the AI lightly reworded it). The best match is returned in the article's
     own wording, so only real article text is ever displayed.
     """
-    q = normalize_text(quote).casefold()  # case is ignored for matching only
+    # Case is ignored for matching only. Quote marks the AI wraps around its
+    # quote are not part of the article sentence, so they are stripped.
+    q = normalize_text(quote).strip("\"' ").casefold()
     if not q:
         return None
     candidates = list(sentences)

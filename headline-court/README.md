@@ -34,6 +34,14 @@ python build_case.py --fresh                           # re-extract too (costs m
 
 Then copy `out/case.generated.json` to `case.json` and review it. You may only **delete** facts or **downgrade** `contradict` to `agree`/`unique`. Never add or upgrade one.
 
+## Run the tests
+
+```
+pytest
+```
+
+Unit tests for quote anchoring, number checks and fact validation. No network or API key needed.
+
 ## Check against your hand-found contradictions
 
 List the contradictions you found by hand in `articles/gold.json` (outlet names as in `sources.json`, snippets copied from each article):
