@@ -716,42 +716,51 @@ Sequential implementation, no parallelization opportunity (one solo builder, one
 ## Implementation Tasks
 Synthesized from this review's findings. Each task derives from a specific finding above. Run with Claude Code or Codex; checkbox as you ship. Effort ratios: scaffolding ~100x, features ~30x, tests ~50x (human ÷ CC).
 
-- [ ] **T1 (P1, human: ~20min / CC: ~2min)** — project setup — Create headline-court/ with .gitignore, requirements.txt and sources.json format
+- [x] **T1 (P1, human: ~20min / CC: ~2min)** — project setup — Create headline-court/ with .gitignore, requirements.txt and sources.json format
   - Surfaced by: Scope Challenge — R1 (D1), R7 (D7)
   - Files: headline-court/.gitignore, headline-court/requirements.txt (streamlit, streamlit-agraph, trafilatura, langchain-openai, python-dotenv, pydantic, networkx, pytest), headline-court/articles/sources.json
   - Verify: `git check-ignore -v headline-court/.env` prints a match
-- [ ] **T2 (P1, human: ~1h / CC: ~5min)** — fetch — fetch_articles.py with trafilatura and the manual-paste fallback
+  - Status: done in 8a33c18. Verified: `git check-ignore -v headline-court/.env` matches `*.env`.
+- [x] **T2 (P1, human: ~1h / CC: ~5min)** — fetch — fetch_articles.py with trafilatura and the manual-paste fallback
   - Surfaced by: design step 1; Finding 4 (paths derived from sources.json)
   - Files: headline-court/fetch_articles.py
   - Verify: articles/<outlet>.txt exists and reads as clean article text for each outlet
-- [ ] **T3 (P1, human: ~2h / CC: ~10min)** — pipeline — Extraction, closest-sentence quote anchoring, number grounding and entity normalization → out/claims.json
+  - Status: built in d20dccb. Verified offline: bad sources.json entries rejected, saved/kept/forced/failed paths, paywall stub rejected. Live verify waits on the chosen story's URLs.
+- [x] **T3 (P1, human: ~2h / CC: ~10min)** — pipeline — Extraction, closest-sentence quote anchoring, number grounding and entity normalization → out/claims.json
   - Surfaced by: R2 (D2), R4 (D4), R9 (D9), Finding 5, OV-5, OV-9
   - Files: headline-court/build_case.py
   - Verify: `python build_case.py` prints dropped/re-anchored counts; `python check_case.py --extracted` finds both gold quotes
-- [ ] **T4 (P1, human: ~2h / CC: ~10min)** — pipeline — One judge call over all claims, fact validation, publish times in the prompt → out/case.generated.json
+  - Status: built in 0e6888c. Verified offline with a stand-in AI (anchoring, number drop, 25-claim cap, entity mapping). Live verify waits on the story and articles/gold.json.
+- [x] **T4 (P1, human: ~2h / CC: ~10min)** — pipeline — One judge call over all claims, fact validation, publish times in the prompt → out/case.generated.json
   - Surfaced by: R6 (D6), R7 (D7), R4 (D4), design step 6
   - Files: headline-court/build_case.py
   - Verify: `python check_case.py` reports both gold contradictions as contradict facts
-- [ ] **T5 (P1, human: ~1h / CC: ~5min)** — checks — check_case.py: gold check, --extracted mode, case.json ⊆ generated contradictions
+  - Status: built in cd886e6. Verified offline: validation rules, reason check, judge prompt carries ids, times and numbers. Gold verify waits on articles/gold.json.
+- [x] **T5 (P1, human: ~1h / CC: ~5min)** — checks — check_case.py: gold check, --extracted mode, case.json ⊆ generated contradictions
   - Surfaced by: R5 (D5), R8 (D8), OV-8
   - Files: headline-court/check_case.py, headline-court/articles/gold.json
   - Verify: run against a hand-edited case.json that adds a contradiction → the check fails
-- [ ] **T6 (P1, human: ~1.5h / CC: ~5min)** — tests — tests/test_pipeline.py, about 15 table-driven cases
+  - Status: done in 47fdd28. Verified: a case.json with a hand-added contradiction fails (exit 1); deletions pass.
+- [x] **T6 (P1, human: ~1.5h / CC: ~5min)** — tests — tests/test_pipeline.py, about 15 table-driven cases
   - Surfaced by: R5 (D5), R10 (D10)
   - Files: headline-court/tests/test_pipeline.py
   - Verify: `pytest -q` passes with no network access
-- [ ] **T7 (P1, human: ~20min / CC: ~3min)** — app — agraph click + layout spike
+  - Status: done in c5ada5d (37 cases); T8 adds tests/test_court.py.
+- [x] **T7 (P1, human: ~20min / CC: ~3min)** — app — agraph click + layout spike
   - Surfaced by: R11 (D11); surface-check reality row
   - Files: scratch spike (not committed)
   - Verify: two clicks return node ids and the layout doesn't jump
-- [ ] **T8 (P1, human: ~2.5h / CC: ~10min)** — app — app.py: contradictions-first graph, cross-examination panel with times and Clerk's note, session_state selection, selectbox fallback
+  - Status: done (scratch spike, not committed). Two clicks returned the node ids; only the clicked node's highlight changed. App uses fixed seeded positions, physics off.
+- [x] **T8 (P1, human: ~2.5h / CC: ~10min)** — app — app.py: contradictions-first graph, cross-examination panel with times and Clerk's note, session_state selection, selectbox fallback
   - Surfaced by: R10 (D10), R4 (D4), R7 (D7), R11 (D11)
   - Files: headline-court/app.py
   - Verify: Wi-Fi off, `streamlit run app.py`, open a red node in under 3 seconds
-- [ ] **T9 (P3, human: ~5min / CC: ~1min)** — docs — Mark the Reviewer Concerns block as superseded
+  - Status: done in 293104d. Verified in headless Edge with all non-local requests blocked: panel opens 0.13 s after clicking a red diamond; Charges list, toggles and escaping checked.
+- [x] **T9 (P3, human: ~5min / CC: ~1min)** — docs — Mark the Reviewer Concerns block as superseded
   - Surfaced by: OV-10
   - Files: docs/designs/headline-court.md
   - Verify: the doc reads consistently to a cold reader
+  - Status: done. Superseded note and concern-by-concern table added above the Reviewer Concerns block.
 
 _No new tasks from Performance review._
 
