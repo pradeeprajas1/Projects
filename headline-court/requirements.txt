@@ -1,0 +1,9 @@
+streamlit
+streamlit-agraph
+trafilatura
+langchain-openai
+python-dotenv
+pydantic
+networkx
+pytest
+requests
