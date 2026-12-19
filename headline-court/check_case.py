@@ -32,7 +32,7 @@ GOLD_FORMAT = """articles/gold.json lists the contradictions you found by hand, 
    "sides": {"Outlet A": "killed 12 residents", "Outlet B": "40 people were left dead"}}
 ]
 Each side is the outlet name (as in sources.json) and a short snippet copied from that
-outlet's article. A gold contradiction needs at least two outlets."""
+outlet's article, or a list of snippets if the outlet states the fact in more than one place. A gold contradiction needs at least two outlets."""
 
 
 class CheckError(Exception):
@@ -55,13 +55,22 @@ def load_gold() -> list[dict]:
     for i, item in enumerate(gold, start=1):
         sides = item.get("sides") if isinstance(item, dict) else None
         if (not isinstance(sides, dict) or len(sides) < 2
-                or not all(isinstance(s, str) and s.strip() for s in sides.values())):
+                or not all(_snippets(s) for s in sides.values())):
             raise CheckError(f"gold.json item {i} is malformed.\n\n" + GOLD_FORMAT)
     return gold
 
 
-def _has(quote: str, snippet: str) -> bool:
-    return normalize_text(snippet).casefold() in normalize_text(quote).casefold()
+def _snippets(side) -> list[str]:
+    """A side is one snippet or a list of alternatives (an outlet may state a fact twice)."""
+    items = [side] if isinstance(side, str) else side if isinstance(side, list) else []
+    if not all(isinstance(x, str) and x.strip() for x in items):
+        return []
+    return items
+
+
+def _has(quote: str, snippet) -> bool:
+    text = normalize_text(quote).casefold()
+    return any(normalize_text(s).casefold() in text for s in _snippets(snippet))
 
 
 def gold_name(item: dict, i: int) -> str:
@@ -121,7 +130,7 @@ def check_extracted(gold: list[dict], claims_doc: dict) -> bool:
                 print(f"  [ok]   {gold_name(item, i)} / {outlet}: {', '.join(hits)}")
             else:
                 ok = False
-                print(f'  [MISS] {gold_name(item, i)} / {outlet}: no claim quotes "{snippet}"')
+                print(f'  [MISS] {gold_name(item, i)} / {outlet}: no claim quotes {" or ".join(map(repr, _snippets(snippet)))}')
     if not ok:
         print("  A miss here means extraction lost it: tune the extraction prompt, not the judge.")
     return ok

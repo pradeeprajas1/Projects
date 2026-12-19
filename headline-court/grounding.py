@@ -27,20 +27,40 @@ def normalize_text(text: str) -> str:
 # A sentence ends at . ! or ? (optionally followed by a closing quote or bracket)
 # when the next sentence starts with a capital, digit, quote or bracket.
 _SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9])")
+# A period after these is not a sentence end ("No. 3", "Mr. Rao", "Lt. Gen. Singh").
+# Company suffixes (Ltd., Inc., Co.) are left out: they often do end a sentence.
+_ABBREVIATIONS = {
+    "no", "nos", "mr", "mrs", "ms", "dr", "prof", "st", "mt", "sr", "jr", "gen", "lt", "col",
+    "maj", "capt", "sgt", "cmdr", "adm", "gov", "sen", "rep", "hon", "rev", "smt", "shri",
+    "vs", "pvt", "approx", "fig", "vol", "dept", "est", "inspr", "insp", "supt", "dist",
+}
+_BULLET = re.compile(r"^(?:[-•*–]\s+)+")
 
 
 def split_sentences(article: str) -> list[str]:
     """Split article text into sentences, keeping the article's own wording.
 
-    Paragraph breaks always end a sentence. Abbreviations like "Mr. Singh" may
-    split a sentence in two; anchor_quote also tries adjacent pairs, so that
-    costs nothing.
+    Paragraph breaks always end a sentence; a period after a known abbreviation
+    ("Chinakuri No. 3", "Mr. Singh") does not. A leading list marker ("- ") is
+    layout, not the outlet's words, and is dropped. anchor_quote also tries
+    adjacent pairs, for abbreviations this list misses.
     """
     sentences = []
     for paragraph in re.split(r"\n\s*\n|\n", article):
-        paragraph = paragraph.strip()
-        if paragraph:
-            sentences.extend(s.strip() for s in _SENTENCE_END.split(paragraph) if s.strip())
+        paragraph = _BULLET.sub("", paragraph.strip())  # "- fact" in a list: the dash is layout
+        if not paragraph:
+            continue
+        start = 0
+        for match in _SENTENCE_END.finditer(paragraph):
+            last_word = re.search(r"([A-Za-z]+)\.\W*$", paragraph[start:match.start()])
+            if last_word and last_word.group(1).lower() in _ABBREVIATIONS:
+                continue  # "Chinakuri No. 3", "Mr. Rao": not a sentence end
+            piece = paragraph[start:match.start()].strip()
+            if piece:
+                sentences.append(piece)
+            start = match.end()
+        if paragraph[start:].strip():
+            sentences.append(paragraph[start:].strip())
     return sentences
 
 
@@ -55,16 +75,22 @@ def anchor_quote(quote: str, sentences: list[str], threshold: float = ANCHOR_THR
     """
     # Case is ignored for matching only. Quote marks the AI wraps around its
     # quote are not part of the article sentence, so they are stripped.
-    q = normalize_text(quote).strip("\"' ").casefold()
+    q = _BULLET.sub("", normalize_text(quote).strip("\"' ")).casefold()
     if not q:
         return None
+    # A trimmed quote often swaps the article's "," for a closing "." ("...to the
+    # surface." inside "...to the surface, the company said."): the words are exact,
+    # so containment ignores trailing punctuation. Very short fragments must still
+    # pass the similarity test against a whole sentence.
+    core = q.rstrip(".,;:!? ")
+    contained_ok = len(core.split()) >= 4
     candidates = list(sentences)
     candidates += [f"{a} {b}" for a, b in zip(sentences, sentences[1:])]
 
     best, best_score = None, 0.0
     for candidate in candidates:
         c = normalize_text(candidate).casefold()
-        if q in c:
+        if q in c or (contained_ok and core in c):
             # Prefer the shortest candidate containing the whole quote.
             score = 1.0 + len(q) / len(c)
         else:

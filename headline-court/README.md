@@ -27,6 +27,7 @@ If an outlet fails (blocked, paywalled or JavaScript-only), open the article in 
 python build_case.py --story "Coastal flood, 14 Dec"   # first run: extract + judge
 python build_case.py                                   # later runs: reuse out/claims.json, judge again
 python build_case.py --fresh                           # re-extract too (costs more API calls)
+python build_case.py --judge-model gpt-4o              # stronger model for the one judge call (default gpt-4o-mini)
 ```
 
 1. **Extract** (`out/claims.json`, reused unless `--fresh`). Per outlet it prints how many claims were kept, dropped because their quote is not in the article, matched to the article's own sentence, and how many numbers were removed because they are not in their quote. Every quote is the article's own text.
@@ -52,6 +53,8 @@ List the contradictions you found by hand in `articles/gold.json` (outlet names 
    "sides": {"Outlet A": "killed 12 residents", "Outlet B": "40 people were left dead"}}
 ]
 ```
+
+If an outlet states the fact in more than one sentence, give a list of snippets for that side, e.g. `"Outlet A": ["killed 12 residents", "a toll of 12"]`. Any one of them counts.
 
 ```
 python check_case.py              # gold check on out/case.generated.json; if case.json exists,

@@ -25,7 +25,9 @@ FIRST = "The flood killed 12 residents, officials said."
     pytest.param("\u201cThe flood killed 12 residents\u201d", FIRST, id="curly-quotes-trimmed"),
     pytest.param("the flood killed 12 residents", FIRST, id="trimmed-lowercase"),
     pytest.param("The flood killed 12 residents, official said.", FIRST, id="light-rewording"),
-    pytest.param("Rao. Rescue teams arrived on Tuesday.", "Rao. Rescue teams arrived on Tuesday.", id="merged-pair"),
+    pytest.param("according to Mr. Rao. Rescue teams arrived on Tuesday.",
+                 "At least 40 people were left dead by the flood, according to Mr. Rao. Rescue teams arrived on Tuesday.",
+                 id="merged-pair"),
     pytest.param("The government confirmed 100 deaths.", None, id="invented"),
     pytest.param("", None, id="empty"),
 ])
@@ -134,3 +136,64 @@ def test_subject_not_in_claims_falls_back_to_a_claim_subject():
     facts, _ = validate_facts([judged(["c4", "c5"], subject="Invented Body")], CLAIMS, ["A", "B"])
     assert facts[0]["subject"] == "PM"
     assert facts[0]["objects"] == ["Agency", "Ministry"]
+
+
+# ------------------------------------------------- sentence splitting (abbreviations)
+
+@pytest.mark.parametrize("text, expected", [
+    pytest.param("Rescue operations at the Chinakuri No. 3 coal mine were halted. Repairs began.",
+                 ["Rescue operations at the Chinakuri No. 3 coal mine were halted.", "Repairs began."], id="no-number"),
+    pytest.param("The toll was confirmed by Mr. Rao. Dr. Sen disagreed.",
+                 ["The toll was confirmed by Mr. Rao.", "Dr. Sen disagreed."], id="titles"),
+    pytest.param("It is run by Innovative Mining Projects Pvt. Ltd. Police arrested three.",
+                 ["It is run by Innovative Mining Projects Pvt. Ltd.", "Police arrested three."], id="pvt-ltd"),
+    pytest.param("- Eastern Coalfields said 23 bodies had been recovered.\n• Three were arrested.",
+                 ["Eastern Coalfields said 23 bodies had been recovered.", "Three were arrested."], id="bullets"),
+])
+def test_split_sentences_keeps_abbreviations_and_drops_bullets(text, expected):
+    assert split_sentences(text) == expected
+
+
+def test_quote_with_abbreviation_anchors_to_the_whole_sentence():
+    text = "Rescue operations at the Chinakuri No. 3 coal mine were halted, as the death toll rose to 42. Repairs began."
+    assert anchor_quote("the death toll rose to 42", split_sentences(text)) == split_sentences(text)[0]
+
+
+# -------------------------------------------------- one claim per figure, no repeats
+
+def test_extract_claims_keeps_one_claim_per_figure_and_drops_repeats():
+    from build_case import ExtractedClaim, ExtractedClaims, extract_claims
+    from sources import Source
+
+    sentence = "In total, 23 bodies have been recovered so far and 19 others have yet to be brought to the surface."
+
+    class FakeLLM:
+        def with_structured_output(self, schema):
+            return self
+
+        def invoke(self, prompt):
+            draft = lambda n, p: ExtractedClaim(subject="bodies", predicate=p, object="", number=n, quote=sentence)
+            return ExtractedClaims(claims=[draft(23, "recovered"), draft(19, "yet to be brought up"), draft(23, "recovered")])
+
+    claims, stats = extract_claims(FakeLLM(), Source("AP", "https://ap.example", "2026-12-18"), sentence)
+    assert [(c["number"], c["predicate"]) for c in claims] == [(23, "recovered"), (19, "yet to be brought up")]
+    assert stats["duplicates"] == 1
+
+
+AP_SENTENCES = split_sentences(
+    "In total, 23 bodies have been recovered so far and 19 others have yet to be brought to the surface, the company said. "
+    "Police have named seven people, including the private company's owner, as suspects."
+)
+
+
+@pytest.mark.parametrize("quote, expected", [
+    pytest.param("23 bodies have been recovered so far and 19 others have yet to be brought to the surface.",
+                 AP_SENTENCES[0], id="trimmed-comma-turned-period"),
+    pytest.param("- 23 bodies have been recovered so far", AP_SENTENCES[0], id="leading-bullet"),
+    pytest.param("Police have named seven people, including the private mine operator's owner, as suspects.",
+                 AP_SENTENCES[1], id="close-rewording-stores-article-sentence"),
+    pytest.param("Police named seven people as suspects after the explosion.", None, id="loose-rewording-dropped"),
+    pytest.param("and 19 others.", None, id="short-fragment-needs-exact-punctuation"),
+])
+def test_anchor_quote_trimmed_quotes(quote, expected):
+    assert anchor_quote(quote, AP_SENTENCES) == expected
