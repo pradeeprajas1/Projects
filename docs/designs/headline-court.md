@@ -146,6 +146,24 @@ Before writing any pipeline code, by the end of 2026-12-19 (and no later than th
 - You chose a 3–5 minute judged demo with a 1–2 day deadline and agreed to cut the live "any story" mode. Fitting the scope to the time you actually have is the right call here.
 - You've already built most of the parts (KG extraction, headline scraping, Streamlit graph view) across separate weeks. This project mostly wires together things you've already proven.
 
+> **Superseded (historical record).** The Reviewer Concerns block below was written during office hours, before the engineering review. Read it as history, not as open work. The Engineering Review further down, and the code in `headline-court/`, take precedence. Where each concern landed:
+>
+> | Concern | Status | Resolved by |
+> |---|---|---|
+> | R2-1 cost bound | resolved | D6: one judge call over all claims (at most 25 per article, so at most ~100 short quotes); no pairs, no per-subject groups |
+> | R2-2 source links | resolved | D7: `sources.json` holds `{url, published}`; `case.json` outlets carry both; each witness card links its article |
+> | R2-3 one reason per fact | resolved | Step 6: each judged fact keeps the reason from the call that set its status; leftover claims get "Only <outlet> reports this." |
+> | R2-4 step numbering | resolved | Fetching is its own script (`fetch_articles.py`); `headline-court/README.md` gives the actual run order |
+> | R2-5 trafilatura | resolved | Listed in `requirements.txt` (T1, T2) |
+> | R2-6 connected components | no longer applies | The judge groups claims directly; several claims from one outlet appear on that outlet's single card |
+> | R2-7 hand edits | resolved | D3: remove-only, enforced by `check_case.py` |
+> | R2-8 unchecked numbers | resolved | D4: numbers kept only if in their quote; reasons citing other numbers replaced; "Clerk's note (AI summary)" label |
+> | R2-9 text normalization | resolved | Finding 5: NFKC and quote/dash normalization in `grounding.py` |
+> | R2-10 Trial Mode vote | open, out of day-1 scope | Trial Mode is the day-2 stretch (Approach C) and is not built; define the vote mechanism if it is attempted |
+> | R2-11 model and key | resolved | D1: `gpt-4o-mini`, key loaded from git-ignored `headline-court/.env` |
+>
+> Pipeline steps 3 and 5 above also predate the review: quotes are matched to the closest sentence (D9), and judging is one call over all claims (D6).
+
 <!-- gstack:office-hours:concerns:start -->
 ## Reviewer Concerns
 
